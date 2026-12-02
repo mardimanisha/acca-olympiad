@@ -23,6 +23,17 @@ type Registration = Record<(typeof FIELDS)[number], string>;
 
 const PHONE = /^[6-9]\d{9}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Campaign tags from the link the student opened; saved as they come, cut to 100 characters, blank when missing.
+const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content"] as const;
+function utmFields(body: Record<string, unknown>) {
+  const out = {} as Record<(typeof UTM_KEYS)[number], string>;
+  for (const key of UTM_KEYS) {
+    const v = typeof body[key] === "string" ? (body[key] as string) : "";
+    out[key] = v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 100);
+  }
+  return out;
+}
+
 const OTP = new RegExp(`^\\d{${OTP_LENGTH}}$`);
 
 // Rate limits for sending OTPs, and how many codes may be tried for one OTP.
@@ -211,6 +222,7 @@ export async function POST(request: Request) {
   try {
     const reply = await sheetPost({
       ...data,
+      ...utmFields(body),
       ref,
       mobileVerified: "Yes",
       mobileVerifiedAt: verifiedAt,

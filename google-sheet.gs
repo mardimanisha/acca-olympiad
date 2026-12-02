@@ -26,7 +26,8 @@
  * Missing headers ("Email verified" in K) are filled in by the script on the next registration. The "Referral Institution",
  * "Mobile verified" and "Mobile verified at" columns are found by their headings; when one isn't there, the script adds it
  * after the last used column (existing columns are left alone). "Email verified" stays for registrations made before
- * mobile OTP; new registrations fill the two mobile columns instead.
+ * mobile OTP; new registrations fill the two mobile columns instead. The utm_source, utm_medium, utm_campaign and
+ * utm_content columns are found and added the same way and hold the campaign tags from the link the student opened.
  */
 
 const SECRET = "";
@@ -39,7 +40,9 @@ const HEADERS = [
 const INSTITUTE_HEADER = "Referral Institution";
 const MOBILE_VERIFIED_HEADER = "Mobile verified";
 const MOBILE_VERIFIED_AT_HEADER = "Mobile verified at";
-const INSTITUTE_HEADERS = HEADERS.concat([MOBILE_VERIFIED_HEADER, MOBILE_VERIFIED_AT_HEADER]);
+// Campaign tags from the registration link; each column's heading is the tag name.
+const UTM_HEADERS = ["utm_source", "utm_medium", "utm_campaign", "utm_content"];
+const INSTITUTE_HEADERS = HEADERS.concat([MOBILE_VERIFIED_HEADER, MOBILE_VERIFIED_AT_HEADER], UTM_HEADERS);
 
 const MOBILE_COLUMN = 4;
 const DIRECT = "Direct";
@@ -105,13 +108,14 @@ function register(d) {
   ].map(clean);
   const verified = clean(d.mobileVerified || "");
   const verifiedAt = d.mobileVerifiedAt ? new Date(d.mobileVerifiedAt) : "";
+  const utm = UTM_HEADERS.map((key) => clean(String(d[key] || "").slice(0, 100)));
 
   // Columns found by heading, so their place in the master sheet doesn't matter.
   const extra = [
     [instituteColumn(sheet), clean(inst ? inst.name : DIRECT)],
     [headerColumn(sheet, MOBILE_VERIFIED_HEADER), verified],
     [headerColumn(sheet, MOBILE_VERIFIED_AT_HEADER), verifiedAt],
-  ];
+  ].concat(UTM_HEADERS.map((key, i) => [headerColumn(sheet, key), utm[i]]));
   const width = Math.max(row.length, ...extra.map((e) => e[0]));
   const full = row.concat(Array(width - row.length).fill(""));
   extra.forEach(([column, value]) => (full[column - 1] = value));
@@ -120,7 +124,7 @@ function register(d) {
   // The master row is what counts; a failure here is logged and doesn't refuse the student.
   if (inst) {
     try {
-      instituteSheet(inst.sheetId).appendRow(row.concat([verified, verifiedAt]));
+      instituteSheet(inst.sheetId).appendRow(row.concat([verified, verifiedAt], utm));
     } catch (err) {
       console.error("could not copy registration to institute sheet " + inst.code + ": " + err);
     }

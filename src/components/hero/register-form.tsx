@@ -74,6 +74,24 @@ function readRef(): string {
   return "";
 }
 
+/**
+ * Campaign tags from the link the student opened (`?utm_source=…&utm_medium=…`), saved with the registration so the
+ * sheet shows which campaign each student came from. Like `ref`, only the current link counts; missing tags are sent
+ * as empty strings.
+ */
+const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content"] as const;
+type Utm = Record<(typeof UTM_KEYS)[number], string>;
+
+function readUtm(): Utm {
+  const out = {} as Utm;
+  let params: URLSearchParams | null = null;
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch {}
+  for (const key of UTM_KEYS) out[key] = (params?.get(key) ?? "").trim().slice(0, 100);
+  return out;
+}
+
 type Lookup = { name: string; active: boolean } | null;
 
 /** Asks this project's API about the institute; null when the code is unknown or the lookup fails. */
@@ -90,9 +108,11 @@ function lookUp(code: string): Promise<Lookup> {
 // rather than after the form has mounted, so a closed link's message appears as early as possible.
 let pageRef: string | null = null;
 let pageLookup: Promise<Lookup> | null = null;
+let pageUtm: Utm | null = null;
 function getRef() {
   if (pageRef === null) {
     pageRef = readRef();
+    pageUtm = readUtm();
     if (pageRef) pageLookup = lookUp(pageRef);
   }
   return pageRef;
@@ -249,7 +269,7 @@ export function RegisterForm() {
     setSending(true);
     setError("");
     try {
-      await post({ ...values, ref: institute.ref, otp, token, website: honeypot, step: "verify" });
+      await post({ ...values, ...(pageUtm ?? readUtm()), ref: institute.ref, otp, token, website: honeypot, step: "verify" });
       trackRegistration();
       setToken("");
       setState("");
